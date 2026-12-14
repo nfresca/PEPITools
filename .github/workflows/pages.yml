@@ -22,6 +22,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Si studbook está caído, no se publica nada (queda online la última versión)
+    # y el run termina OK, sin mandar aviso de fallo; el próximo run lo levanta.
+    outputs:
+      publicar: ${{ steps.scrape.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,21 +37,27 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Scrapear studbook
+        id: scrape
+        continue-on-error: true
         run: python scraper/studbook.py site/data
 
       # Cambia la URL de app.js/style.css en cada deploy para que el navegador
       # no siga usando la versión cacheada (Pages cachea 10 minutos).
       - name: Versionar assets
+        if: steps.scrape.outcome == 'success'
         run: sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" site/index.html
 
       - uses: actions/configure-pages@v5
+        if: steps.scrape.outcome == 'success'
 
       - uses: actions/upload-pages-artifact@v3
+        if: steps.scrape.outcome == 'success'
         with:
           path: site
 
   deploy:
     needs: build
+    if: needs.build.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

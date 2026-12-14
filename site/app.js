@@ -135,7 +135,7 @@ function programa(d, esHoy) {
   const proxima = esHoy ? d.carreras_detalle.find((c) => !c.resultados && (!c.hora || c.hora >= restarMin(ahora, 10))) : null;
   return `
     <div class="acciones">
-      ${d.pdf_local || d.pdf ? `<a class="boton" href="${esc(d.pdf_local || d.pdf)}" target="_blank" rel="noopener">Programa PDF ↗</a>` : ""}
+      ${d.programa_web || d.pdf_local || d.pdf ? `<a class="boton" href="${esc(d.programa_web || d.pdf_local || d.pdf)}" target="_blank" rel="noopener">${d.programa_web ? "Programa" : "Programa PDF"} ↗</a>` : ""}
     </div>
     <nav class="saltos">${d.carreras_detalle.map((c) => `<a href="#r${d.id}-c${c.numero}" data-salto>${c.numero}ª</a>`).join("")}</nav>
     ${d.carreras_detalle.map((c) => carrera(c, c === proxima, c === proxima, d.id)).join("")}`;

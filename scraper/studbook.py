@@ -18,6 +18,9 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 from pypdf import PdfReader, PdfWriter
+from urllib3.util import Retry
+
+from oficiales import pdf_oficial
 
 BASE = "https://www.studbook.org.ar"
 TZ = timezone(timedelta(hours=-3), "ART")  # Argentina no usa horario de verano
@@ -33,6 +36,10 @@ session.headers.update({
                    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"),
     "Accept-Language": "es-AR,es;q=0.9",
 })
+# Studbook a veces rechaza conexiones un rato (de madrugada): reintentar con espera
+# creciente (~2 min en total) antes de dar el run por fallido.
+session.mount("https://", requests.adapters.HTTPAdapter(max_retries=Retry(
+    total=6, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504])))
 
 
 def get_soup(path: str) -> BeautifulSoup:
@@ -189,10 +196,7 @@ def scrape_reunion(reunion: dict) -> dict:
     }
 
 
-def guardar_pdf(url: str | None, destino: Path) -> str | None:
-    """Copia el PDF del programa para servirlo desde el sitio: studbook lo manda como
-    adjunto (siempre se descarga) y GitHub Pages lo sirve para verlo en el navegador.
-    Devuelve la ruta relativa al sitio, o None si no se pudo."""
+def descargar_pdf(url: str | None) -> bytes | None:
     if not url:
         return None
     try:
@@ -200,10 +204,32 @@ def guardar_pdf(url: str | None, destino: Path) -> str | None:
         r.raise_for_status()
         if not r.content.startswith(b"%PDF"):
             raise ValueError("la respuesta no es un PDF")
+        return r.content
     except Exception as e:
         print(f"ERROR PDF {url}: {e}", file=sys.stderr)
         return None
-    destino.write_bytes(sin_portada(r.content))
+
+
+def guardar_pdf(reunion: dict, detalle: dict, destino: Path) -> str | None:
+    """Copia el PDF del programa para servirlo desde el sitio (los originales se
+    descargan como adjunto; GitHub Pages los deja ver en el navegador). Usa el
+    programa oficial del hipódromo; si todavía no está publicado, el de studbook.
+    Devuelve la ruta relativa al sitio, o None si no hay ninguno."""
+    try:
+        oficial = pdf_oficial(session, reunion["hipodromo"], date.fromisoformat(reunion["fecha"]))
+    except Exception as e:
+        print(f"ERROR buscando programa oficial ({reunion['fecha']} {reunion['hipodromo']}): {e}", file=sys.stderr)
+        oficial = None
+    if oficial and not oficial.lower().endswith(".pdf"):  # La Plata: formato lista, es una página web
+        detalle["programa_web"] = oficial
+        return None
+    if (pdf := descargar_pdf(oficial)):
+        detalle["pdf"] = oficial
+    elif (pdf := descargar_pdf(detalle["pdf"])):
+        pdf = sin_portada(pdf)
+    else:
+        return None
+    destino.write_bytes(pdf)
     return f"data/pdf/{destino.name}"
 
 
@@ -256,7 +282,7 @@ def main():
             print(f"ERROR reunión {r['id']} ({r['fecha']} {r['hipodromo']}): {e}", file=sys.stderr)
             continue
         r["programa"] = True
-        detalle["pdf_local"] = guardar_pdf(detalle["pdf"], salida / "pdf" / f"{r['id']}.pdf")
+        detalle["pdf_local"] = guardar_pdf(r, detalle, salida / "pdf" / f"{r['id']}.pdf")
         (salida / "reuniones" / f"{r['id']}.json").write_text(
             json.dumps(detalle, ensure_ascii=False), encoding="utf-8")
         print(f"{r['fecha']} {r['hipodromo']}: {len(detalle['carreras_detalle'])} carreras")
