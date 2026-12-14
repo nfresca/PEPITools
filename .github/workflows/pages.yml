@@ -26,9 +26,9 @@ jobs:
     outputs:
       publicar: ${{ steps.scrape.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -46,10 +46,10 @@ jobs:
         if: steps.scrape.outcome == 'success'
         run: sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" site/index.html
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         if: steps.scrape.outcome == 'success'
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.scrape.outcome == 'success'
         with:
           path: site
@@ -63,4 +63,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
