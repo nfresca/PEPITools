@@ -1,10 +1,13 @@
 "use strict";
 
-// Canales de YouTube de los hipódromos que transmiten en vivo (clave: nombre en studbook).
+// Transmisiones en vivo en YouTube de cada hipódromo (clave: nombre en studbook).
+// Palermo tiene dos vivos permanentes en el canal y /live abre "Competidores y Montas":
+// se linkea directo el de la carrera ("TRANSMISION EN VIVO", al aire desde 09/2026).
+// Si lo reinician cambia el link: buscarlo en youtube.com/@hipodromodepalermoshows9483/streams
 const CANALES = {
-  "Palermo":    { id: "UCsPzTlRn9qGmD35YgSi87ng", url: "https://www.youtube.com/@hipodromodepalermoshows9483/live" },
-  "San Isidro": { id: "UC3M7efaO9uxT0LTl3BSKvGg", url: "https://www.youtube.com/@hipodromosanisidro/live" },
-  "La Plata":   { id: "UCTcg_c_MwfrsKlZREklF2_w", url: "https://www.youtube.com/@hipodromodelaplataTV/live" },
+  "Palermo":    { url: "https://www.youtube.com/watch?v=qZZmRfLxU6c" },
+  "San Isidro": { url: "https://www.youtube.com/@hipodromosanisidro/live" },
+  "La Plata":   { url: "https://www.youtube.com/@hipodromodelaplataTV/live" },
 };
 
 const TZ = "America/Argentina/Buenos_Aires";
@@ -60,34 +63,16 @@ const chip = (r) =>
 const mandil = (p) =>
   `<span class="mandil" style="background:${color(p.mandil)};color:${color(p.mandil_texto)}">${esc(p.numero)}</span>`;
 
-const urlVivo = (hipodromo) =>
-  `https://www.youtube.com/embed/live_stream?channel=${CANALES[hipodromo].id}&autoplay=1&mute=1`;
+// Un botón por hipódromo: abre su transmisión en YouTube en dos pestañas (una por Chromecast).
+const vivos = (hipodromos) => `
+  <p class="acciones vivos">${hipodromos.map((h) =>
+    `<a class="boton" href="${CANALES[h].url}" target="_blank" rel="noopener" data-doble>Ver transmisión de ${h} ↗</a>`).join("")}</p>`;
 
-// Dos reproductores lado a lado, uno por Chromecast. Cada uno elige su hipódromo.
-function vivos(predeterminados) {
-  const slot = (hipodromo, i) => `
-    <div class="vivo">
-      <div class="vivo-barra">
-        <select aria-label="Hipódromo del reproductor ${i + 1}">
-          ${Object.keys(CANALES).map((h) => `<option${h === hipodromo ? " selected" : ""}>${h}</option>`).join("")}
-        </select>
-        <a href="${CANALES[hipodromo].url}" target="_blank" rel="noopener">YouTube ↗</a>
-      </div>
-      <div class="video">
-        <iframe src="${urlVivo(hipodromo)}" title="Vivo ${i + 1}"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
-      </div>
-    </div>`;
-  return `
-    <section class="vivos">${predeterminados.map(slot).join("")}</section>
-    <p class="sutil">Para la tele: Cast desde cada reproductor a un Chromecast distinto.</p>`;
-}
-
-app.addEventListener("change", (e) => {
-  const vivo = e.target.closest(".vivo");
-  if (!vivo || !CANALES[e.target.value]) return;
-  vivo.querySelector("iframe").src = urlVivo(e.target.value);
-  vivo.querySelector(".vivo-barra a").href = CANALES[e.target.value].url;
+// El link abre la primera pestaña; acá se abre la segunda. Si el navegador la bloquea,
+// hay que permitir ventanas emergentes para este sitio.
+app.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-doble]");
+  if (a) window.open(a.href, "_blank", "noopener");
 });
 
 function participante(p, resultados) {
@@ -179,9 +164,9 @@ async function vistaHoy() {
   const hoy = ahoraAR().fecha;
   const deHoy = calendario.reuniones.filter((r) => r.fecha === hoy);
   const proximas = calendario.reuniones.filter((r) => r.fecha > hoy);
-  // Reproductores: los hipódromos de hoy (o de la próxima reunión); si hay uno solo, va en los dos.
+  // Transmisiones: los hipódromos de hoy (o de la próxima reunión); si no hay, todos.
   const hips = [...new Set((deHoy.length ? deHoy : proximas).map((r) => r.hipodromo))].filter((h) => CANALES[h]);
-  const enVivo = vivos([hips[0] ?? "Palermo", hips[1] ?? hips[0] ?? "Palermo"]);
+  const enVivo = vivos(hips.length ? hips : Object.keys(CANALES));
   if (deHoy.length) {
     const [bloques, resumen] = await Promise.all([
       Promise.all(deHoy.map((r) => bloqueReunion(r, true))),
@@ -290,7 +275,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !location.hash.startsWith("#/reunion")) {
     calendario = null;
     for (const k in reuniones) delete reuniones[k];
-    if (!app.querySelector("iframe")) render();
+    render();
   }
 });
 render();

@@ -1,11 +1,10 @@
 name: Publicar web
 
 # Scrapea studbook y publica el sitio en GitHub Pages.
-# Corre en cada push a master, cada hora (para levantar resultados y programas
-# nuevos) y a mano desde la pestaña Actions.
+# Corre cada hora (para levantar resultados y programas nuevos) y a mano desde la
+# pestaña Actions ("Run workflow") o con: gh workflow run "Publicar web"
+# Un push no publica: los cambios salen en el próximo run.
 on:
-  push:
-    branches: [master]
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:

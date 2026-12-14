@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
+import urllib3
 from bs4 import BeautifulSoup
 from pypdf import PdfReader, PdfWriter
 from urllib3.util import Retry
@@ -38,12 +39,30 @@ session.headers.update({
 })
 # Studbook a veces rechaza conexiones un rato (de madrugada): reintentar con espera
 # creciente (~2 min en total) antes de dar el run por fallido.
+# other=0: un error de certificado no se reintenta (no se arregla esperando).
 session.mount("https://", requests.adapters.HTTPAdapter(max_retries=Retry(
-    total=6, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504])))
+    total=6, other=0, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504])))
+
+verificar_studbook = True
+
+
+def get_studbook(url: str, timeout: int) -> requests.Response:
+    """GET a studbook. Si su certificado SSL está vencido o mal configurado, sigue sin
+    verificarlo (son datos públicos de solo lectura y la web los escapa) y lo avisa en
+    el log. Cuando lo arreglen, el próximo run vuelve solo a verificar."""
+    global verificar_studbook
+    if verificar_studbook:
+        try:
+            return session.get(url, timeout=timeout)
+        except requests.exceptions.SSLError as e:
+            verificar_studbook = False
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+            print(f"AVISO: certificado de studbook inválido, sigo sin verificarlo: {e}", file=sys.stderr)
+    return session.get(url, timeout=timeout, verify=False)
 
 
 def get_soup(path: str) -> BeautifulSoup:
-    r = session.get(BASE + path, timeout=30)
+    r = get_studbook(BASE + path, timeout=30)
     r.raise_for_status()
     # El sitio mezcla UTF-8 con algunos bytes Latin-1 sueltos (nombres de días).
     return BeautifulSoup(r.content.decode("utf-8", errors="replace"), "html.parser")
@@ -200,7 +219,7 @@ def descargar_pdf(url: str | None) -> bytes | None:
     if not url:
         return None
     try:
-        r = session.get(url, timeout=60)
+        r = get_studbook(url, timeout=60) if url.startswith(BASE) else session.get(url, timeout=60)
         r.raise_for_status()
         if not r.content.startswith(b"%PDF"):
             raise ValueError("la respuesta no es un PDF")
